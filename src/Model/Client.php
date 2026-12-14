@@ -27,7 +27,7 @@ class Client extends LaravelClient
     ];
 
     protected $hidden = [
-        // 'secret',
+        'secret',
         'updated_at',
         'created_at',
         'user_id',

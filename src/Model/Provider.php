@@ -56,18 +56,12 @@ class Provider implements ProviderInterface
             [
                 'S256',
             ],
-            'introspection_endpoint' => route('oauth.introspect'),
-            'introspection_endpoint_auth_methods_supported' =>
-            [
-                'client_secret_jwt',
-            ],
             'token_endpoint_auth_methods_supported' =>
             [
                 'none',
                 'client_secret_post',
                 'client_secret_basic',
             ],
-            'revocation_endpoint' => route('oauth.revoke'),
             'service_documentation' => url('/'),
             'ui_locales_supported' =>
             [
@@ -75,6 +69,14 @@ class Provider implements ProviderInterface
                 'nl-NL',
             ],
         );
+
+        foreach (['introspection' => 'oauth.introspect', 'revocation' => 'oauth.revoke'] as $type => $name) {
+            if (config("openid.$type") && app('router')->has($name)) {
+                $this->wellKnown[$type.'_endpoint'] = route($name);
+                $this->wellKnown[$type.'_endpoint_auth_methods_supported'] =
+                    resolve(\Idaas\Passport\Tokens\ClientAuthenticator::class)->methods();
+            }
+        }
     }
 
     public function toJson($options = 0)

@@ -47,6 +47,7 @@ class PassportServiceProvider extends LaravelPassportServiceProvider
 
     public function boot()
     {
+        $this->publishes([__DIR__.'/../config/openid.php' => config_path('openid.php')], 'openid-config');
         Passport::useClientModel($this->getClientModel());
         Passport::usePersonalAccessClientModel($this->getPersonalAccessClientModel());
         // Passport::useTokenModel()
@@ -77,16 +78,23 @@ class PassportServiceProvider extends LaravelPassportServiceProvider
     protected function makeCryptKey($type)
     {
         if ($type == 'private') {
-            return resolve(KeyRepository::class)->getPrivateKey();
+            return KeyRepository::identified(resolve(SigningKeys::class)->getPrivateKey());
         } else {
-            return resolve(KeyRepository::class)->getPublicKey();
+            return resolve(SigningKeys::class)->getPublicKey();
         }
+    }
+
+    protected function registerAuthorizationServer()
+    {
+        parent::registerAuthorizationServer();
+        // Keep Passport's grant configuration but never retain a tenant's signing key across requests.
+        $factory = $this->app->getBindings()[AuthorizationServer::class]['concrete'];
+        $this->app->scoped(AuthorizationServer::class, $factory);
     }
 
     protected function registerResourceServer()
     {
-        $this->app->singleton(ResourceServer::class, function () {
-            // TODO: consider using AdvancedResourceServer
+        $this->app->scoped(ResourceServer::class, function () {
             return new ResourceServer(
                 $this->app->make(Bridge\AccessTokenRepository::class),
                 $this->makeCryptKey('public')
@@ -100,7 +108,7 @@ class PassportServiceProvider extends LaravelPassportServiceProvider
             $this->app->make(Bridge\ClientRepository::class),
             $this->app->make(Bridge\AccessTokenRepository::class),
             $this->app->make(ScopeRepository::class),
-            resolve(KeyRepository::class)->getPrivateKey(),
+            $this->makeCryptKey('private'),
             app('encrypter')->getKey(),
             new BearerTokenResponse
         );
@@ -190,6 +198,11 @@ class PassportServiceProvider extends LaravelPassportServiceProvider
 
     public function register()
     {
+        $this->mergeConfigFrom(__DIR__.'/../config/openid.php', 'openid');
+        $this->app->bindIf(SigningKeys::class, KeyRepository::class);
+        $this->app->bindIf(Tokens\ClientAuthenticator::class, Tokens\ClientSecrets::class);
+        $this->app->bindIf(Tokens\TokenPolicy::class, Tokens\OwnerPolicy::class);
+        $this->app->bindIf(Tokens\TokenInspector::class, Tokens\PassportTokens::class);
         parent::register();
         $this->app->when(AuthorizationController::class)
             ->needs(StatefulGuard::class)

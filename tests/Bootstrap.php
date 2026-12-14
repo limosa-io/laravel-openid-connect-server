@@ -11,3 +11,4 @@ MSG;
 }
 
 chmod(dirname(__FILE__) . '/files/oauth-private.key', 0600);
+chmod(__DIR__ . '/files/oauth-public.key', 0600);

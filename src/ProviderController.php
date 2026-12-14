@@ -57,16 +57,25 @@ class ProviderController extends BaseController
 
     public function jwks(ProviderRepository $providerRepository)
     {
-        /**
-         * @var CryptKey $crypt
-         */
-        $crypt = resolve(KeyRepository::class)->getPublicKey();
+        $keys = [];
+        foreach (resolve(SigningKeys::class)->getAllPublicKeys() as $key) {
+            $key = KeyRepository::identified($key);
+            if (isset($keys[$key->getKid()])) {
+                throw new \LogicException('Duplicate signing key ID.');
+            }
+            $keys[$key->getKid()] = $this->jwk($key);
+        }
 
+        return ['keys' => array_values($keys)];
+    }
+
+    private function jwk(CryptKey $crypt): array
+    {
         $result = [
             'alg' => 'RS256',
             'kty' => 'RSA',
             'use' => 'sig',
-            'kid' => $crypt->kid ?? 1
+            'kid' => $crypt->getKid()
         ];
 
         if (!empty($crypt->x509)) {
@@ -91,11 +100,7 @@ class ProviderController extends BaseController
         $result['n'] = $this->base64WebSafe($pkey['rsa']['n']);
         $result['e'] = $this->base64WebSafe($pkey['rsa']['e']);
 
-        return [
-            'keys' => [
-                $result
-            ]
-        ];
+        return $result;
     }
 
     public function update(Request $request, ProviderRepository $providerRepository)
