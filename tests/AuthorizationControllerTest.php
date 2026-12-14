@@ -31,38 +31,12 @@ use Lcobucci\JWT\Token\Parser;
 use League\OAuth2\Server\AuthorizationServer;
 use League\OAuth2\Server\Entities\ClientEntityInterface;
 use Mockery as m;
-use Laravel\Passport\Tests\Feature\PassportTestCase;
 use Psr\Http\Message\ServerRequestInterface;
 use League\OAuth2\Server\Repositories\AccessTokenRepositoryInterface as LeagueAccessTokenRepositoryInterface;
 use League\OAuth2\Server\Repositories\ScopeRepositoryInterface;
 
-class AuthorizationControllerTest extends PassportTestCase
+class AuthorizationControllerTest extends PackageTestCase
 {
-    public static function setUpBeforeClass(): void
-    {
-        chmod(__DIR__ . '/files/oauth-private.key', 0600);
-        chmod(__DIR__ . '/files/oauth-public.key', 0600);
-    }
-
-    protected function setUp(): void
-    {
-
-        $this->afterApplicationCreated(function () {
-            $this->app->register(\Idaas\Passport\PassportServiceProvider::class);
-        });
-
-        Passport::loadKeysFrom(__DIR__ . '/files');
-        parent::setUp();
-
-        chmod(__DIR__ . '/../vendor/laravel/passport/tests/Feature/../keys/oauth-private.key', 0660);
-        chmod(__DIR__ . '/../vendor/laravel/passport/tests/Feature/../keys/oauth-public.key', 0660);
-    }
-
-    protected function tearDown(): void
-    {
-        m::close();
-    }
-
     public function testAuthorizationBasic()
     {
         Passport::tokensCan([
@@ -224,5 +198,16 @@ class AuthorizationControllerTest extends PassportTestCase
         $this->assertArrayHasKey('token_type', $json);
         $this->assertArrayHasKey('expires_in', $json);
         $this->assertArrayHasKey('refresh_token', $json);
+
+        $jwk = $this->get('/.well-known/jwks.json')->assertOk()->json('keys.0');
+        [$header, $payload, $signature] = explode('.', $json['id_token']);
+        $decode = fn ($value) => base64_decode(strtr($value, '-_', '+/'));
+        $this->assertSame('1', $jwk['kid']);
+        $this->assertSame($jwk['kid'], json_decode($decode($header), true)['kid']);
+        $public = openssl_pkey_get_public((new KeyRepository())->getPublicKey()->getKeyContents());
+        $rsa = openssl_pkey_get_details($public)['rsa'];
+        $this->assertSame($rsa['n'], $decode($jwk['n']));
+        $this->assertSame($rsa['e'], $decode($jwk['e']));
+        $this->assertSame(1, openssl_verify("$header.$payload", $decode($signature), $public, OPENSSL_ALGO_SHA256));
     }
 }

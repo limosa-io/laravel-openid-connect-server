@@ -50,15 +50,7 @@ Route::group([
         ])->name('oidc.userinfo');
     });
 
-    Route::group([], function ($router) {
-        $router->post('/introspect', [
-            'uses' => '\Idaas\Passport\IntrospectionController@introspect',
-        ])->name('oauth.introspect');
-
-        $router->post('/revoke', [
-            'uses' => '\Idaas\Passport\RevokeController@index',
-        ])->name('oauth.revoke');
-    });
+    (new \Idaas\Passport\RouteRegistrar(app('router')))->forIntrospect();
 
     Route::group(['middleware' => ['api']], function ($router) {
         $router->get('/oidc/provider', [

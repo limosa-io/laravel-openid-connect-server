@@ -1,19 +1,38 @@
 name: CI
 
-on: [push]
+on: [push, pull_request]
+
+permissions:
+  contents: read
 
 jobs:
-  build-test:
+  test:
     runs-on: ubuntu-latest
-
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { php: '8.2', laravel: 10, testbench: 8, passport: 11 }
+          - { php: '8.3', laravel: 10, testbench: 8, passport: 12 }
+          - { php: '8.3', laravel: 11, testbench: 9, passport: 12 }
+          - { php: '8.4', laravel: 12, testbench: 10, passport: 12 }
     steps:
-    - uses: actions/checkout@v1
-    - uses: php-actions/composer@v6
-      with:
-        php_version: 8.1
-    - uses: php-actions/phpunit@v3
-      with:
-        configuration: phpunit.xml
-        php_version: 8.1
-        version: 8.5
-        php_extensions: xdebug
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, pdo_sqlite, openssl
+          coverage: none
+          tools: composer:v2
+      - run: composer validate --strict
+      - name: Install test dependencies
+        # Older framework versions are tested only for backwards compatibility.
+        env:
+          COMPOSER_NO_SECURITY_BLOCKING: ${{ matrix.laravel < 12 && '1' || '0' }}
+        run: |
+          composer update --no-interaction --prefer-dist --no-progress \
+            --with "orchestra/testbench:^${{ matrix.testbench }}" \
+            --with "laravel/passport:^${{ matrix.passport }}"
+      - run: vendor/bin/phpunit

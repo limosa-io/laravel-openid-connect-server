@@ -55,15 +55,15 @@ class RouteRegistrar
 
     public function forIntrospect()
     {
-        $this->router->group([], function ($router) {
-            $this->router->post('/introspect', [
-                'uses' => '\Idaas\Passport\IntrospectionController@introspect',
-            ])->name('oauth.introspect');
-
-            $this->router->post('/revoke', [
-                'uses' => '\Idaas\Passport\RevokeController@index',
-            ])->name('oauth.revoke');
-        });
+        $middleware = config('openid.middleware', []);
+        if (config('openid.introspection')) {
+            $this->router->post('/introspect', [IntrospectionController::class, 'introspect'])
+                ->middleware($middleware)->name('oauth.introspect');
+        }
+        if (config('openid.revocation')) {
+            $this->router->post('/revoke', [RevokeController::class, 'index'])
+                ->middleware($middleware)->name('oauth.revoke');
+        }
     }
 
     public function forWellKnown()

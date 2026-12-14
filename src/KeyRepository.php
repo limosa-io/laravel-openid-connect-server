@@ -6,27 +6,27 @@ use Idaas\OpenID\CryptKey;
 use Idaas\Passport\Model\Client;
 use Laravel\Passport\Passport;
 
-class KeyRepository
+class KeyRepository implements SigningKeys
 {
     public function getPrivateKey(): CryptKey
     {
         $privateKey = config('passport.private_key')
             ?? 'file://' . Passport::keyPath('oauth-private.key');
-        return new CryptKey($privateKey);
+        return self::identified(new CryptKey($privateKey));
     }
 
     public function getPublicKey(): CryptKey
     {
         $publicKey = config('passport.public_key')
             ?? 'file://' . Passport::keyPath('oauth-public.key');
-        return new CryptKey($publicKey);
+        return self::identified(new CryptKey($publicKey));
     }
 
     public function getPublicKeyForClient(Client $client, $kid = null): CryptKey
     {
         $publicKey = config('passport.public_key')
             ?? file_get_contents('file://' . Passport::keyPath('oauth-public.key'));
-        return new CryptKey($publicKey);
+        return self::identified(new CryptKey($publicKey));
     }
 
     public function getAllPublicKeys()
@@ -37,6 +37,16 @@ class KeyRepository
     public function getPrivateKeyByKid($kid): CryptKey
     {
         return $this->getPrivateKey();
+    }
+
+    public static function identified(CryptKey $key): CryptKey
+    {
+        $id = (string) ($key->getKid() ?? config('openid.key_id', '1'));
+        if (trim($id) === '') {
+            throw new \LogicException('A signing key needs a non-empty key ID.');
+        }
+
+        return (clone $key)->setKid($id);
     }
 
     public static function generateNew()
