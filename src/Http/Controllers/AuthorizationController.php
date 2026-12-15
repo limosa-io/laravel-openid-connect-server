@@ -87,7 +87,7 @@ class AuthorizationController extends LaravelAuthorizationController
     }
 
     public function continueAuthorize(
-        AuthorizationRequest $authRequest = null,
+        ?AuthorizationRequest $authRequest,
         Request $request,
         ClientRepository $clients,
         TokenRepository $tokens

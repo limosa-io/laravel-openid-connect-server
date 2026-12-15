@@ -5,16 +5,45 @@
 
 This package adds OpenID Connect to Laravel Passport. Use a supported Laravel release and serve all endpoints over HTTPS.
 
-## Install or upgrade from v0.5.0
+## Install or upgrade to v0.7.0
 
 ```sh
-composer require nl.idaas/laravel-openid-connect:^0.6
+composer require nl.idaas/laravel-openid-connect:^0.7
 php artisan vendor:publish --tag=openid-config
 ```
 
-The configuration file is optional. New installations need Passport signing keys, UUID client IDs, Passport migrations and the package's OIDC migrations. Follow the Passport installation instructions for your installed major version. Keep keys outside source control. For an existing installation, keep the current keys and application encryption key. This upgrade adds no database migrations.
+The configuration file is optional. New installations need Passport signing keys, UUID client IDs, Passport migrations and the package's OIDC migrations. Follow the Passport installation instructions for your installed major version. Keep keys outside source control. For an existing installation, keep the current keys and application encryption key.
 
-When upgrading, update clients to authenticate at the token management endpoints. The default signing key ID is now the string `"1"`. Refresh cached discovery metadata and JWKS. Client lists and client detail responses omit secrets. Capture new credentials when creating a client. Rebuild any Laravel config and route caches after changing settings and restart long-lived workers.
+### Requested claims and refresh tokens
+
+The default provider now preserves explicit UserInfo claims and their `essential` flags when a client refreshes a token. The client's `grant_types` must include `refresh_token`. Existing clients keep their permissions. Check your Passport access and refresh token lifetimes before upgrading. They now apply to the initial OpenID code exchange as well as refreshes.
+
+If you accept the OIDC `claims` parameter and use default storage, publish and run the optional migration **after Passport's migrations** and before accepting requests.
+
+```sh
+php artisan vendor:publish --tag=openid-claims-migrations
+php artisan migrate
+```
+
+The migration adds a nullable JSON `claims` column to the configured Passport token model's table, normally `oauth_access_tokens`. It uses that model's connection. Existing columns and data are left intact. Rollback deliberately keeps the column because ownership cannot be inferred. You can skip the migration if you already store claims, supply your own access token repository, or use only scope-based claims. Keep access token records until their refresh tokens expire.
+
+Set `'preserve_claims_on_refresh' => false` in `config/openid.php` to use Passport's original refresh grant. This setting does not disable storage during authorization. Existing published configs inherit the new default without republishing.
+
+Removing `openid` drops all explicit claims. Removing a scope drops explicit claims mapped only to that scope. Independent requests survive. The refresh grant ignores new claim requests and excludes ID-token-only claims. To further restrict transfers, implement `ClaimTransferPolicyInterface` and bind it in your service provider's `register()` method.
+
+```php
+use Idaas\OpenID\Grant\ClaimTransferPolicyInterface;
+use Idaas\OpenID\Repositories\ClaimRepositoryInterface;
+
+$this->app->scoped(ClaimTransferPolicyInterface::class, TenantClaimPolicy::class);
+$this->app->scoped(ClaimRepositoryInterface::class, TenantClaimRepository::class);
+```
+
+The policy receives each eligible claim and the new access token in `allows($claim, $token): bool`. Both bindings are optional. A custom claim repository maps scopes via `getClaimsByScope()` and reconstructs stored claims via `getClaimEntityByIdentifier()`. Return null to omit an unsupported claim. Serialize claim objects with `identifier`, `type` and `essential`. The bridge also reads legacy `id` keys, raw JSON and Laravel array casts. Bind `Idaas\OpenID\Repositories\AccessTokenRepositoryInterface` for alternative storage. Resolve the tenant before resolving these services.
+
+### Upgrading from v0.5.0
+
+When upgrading from v0.5.0, update clients to authenticate at the token management endpoints. The default signing key ID is now the string `"1"`. Refresh cached discovery metadata and JWKS. Client lists and client detail responses omit secrets. Capture new credentials when creating a client. Rebuild any Laravel config and route caches after changing settings and restart long-lived workers.
 
 ## Inspect and revoke tokens
 
@@ -43,6 +72,7 @@ Publish [config/openid.php](config/openid.php) to override these defaults.
 | Setting | Default | Effect |
 | --- | --- | --- |
 | `introspection`, `revocation` | both true | Disable either to remove its route and discovery entry. |
+| `preserve_claims_on_refresh` | true | Transfer eligible explicit UserInfo claims when refreshing. |
 | `middleware` | `['throttle:60,1']` | Middleware on both routes. Retain rate limiting when adding tenant resolution. |
 | `auth_methods` | `client_secret_basic`, `client_secret_post` | Array of allowed methods for the default authenticator. |
 | `token_types` | `access_token`, `refresh_token` | Array of accepted token types. Disabling refresh revocation limits RFC 7009 support. |
@@ -102,3 +132,7 @@ Return the active signing pair from `getPrivateKey()` and `getPublicKey()`. Set 
 ## Tests
 
 Run `composer install` and `vendor/bin/phpunit`. Tests use in-memory SQLite and fixture keys exclusively for testing.
+
+## License
+
+[LGPL-3.0-only](LICENSE.md)

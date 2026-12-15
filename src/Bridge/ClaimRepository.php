@@ -28,14 +28,14 @@ class ClaimRepository implements ClaimRepositoryInterface
     public function getClaimsByScope(ScopeEntityInterface $scope): iterable
     {
         $scope = $scope->getIdentifier();
-        
+
         $result = [];
 
         $map = $this->getScopeClaims();
 
         if (isset($map[$scope])) {
             foreach ($map[$scope] as $claim) {
-                $result[] = new ClaimEntity(
+                $result[] = $this->getClaimEntityByIdentifier(
                     $claim,
                     ClaimEntity::TYPE_USERINFO,
                     false
@@ -43,17 +43,17 @@ class ClaimRepository implements ClaimRepositoryInterface
             }
         }
 
-        return $result;
+        return array_values(array_filter($result));
     }
 
-    public function claimsRequestToEntities(array $json = null)
+    public function claimsRequestToEntities(?array $json = null)
     {
         $result = [];
 
         foreach ([ClaimEntity::TYPE_ID_TOKEN, ClaimEntity::TYPE_USERINFO] as $type) {
             if ($json != null && isset($json[$type])) {
                 foreach ($json[$type] as $claim => $properties) {
-                    $result[] = new ClaimEntity(
+                    $result[] = $this->getClaimEntityByIdentifier(
                         $claim,
                         $type,
                         isset($properties) && isset($properties['essential']) ? $properties['essential'] : false
@@ -62,6 +62,6 @@ class ClaimRepository implements ClaimRepositoryInterface
             }
         }
 
-        return $result;
+        return array_values(array_filter($result));
     }
 }

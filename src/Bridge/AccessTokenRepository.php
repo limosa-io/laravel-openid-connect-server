@@ -3,8 +3,7 @@
 namespace Idaas\Passport\Bridge;
 
 use Idaas\OpenID\Repositories\AccessTokenRepositoryInterface;
-use Idaas\Passport\Bridge\AccessToken;
-use Laravel\Passport\Bridge\AccessToken as BridgeAccessToken;
+use Idaas\OpenID\Repositories\ClaimRepositoryInterface;
 use Laravel\Passport\Bridge\AccessTokenRepository as LaravelAccessTokenRepository;
 use Laravel\Passport\Bridge\Client;
 use Laravel\Passport\Bridge\Scope;
@@ -14,24 +13,40 @@ class AccessTokenRepository extends LaravelAccessTokenRepository implements Acce
 {
     public function storeClaims(AccessTokenEntityInterface $token, array $claims)
     {
-        $token = $this->tokenRepository->find($token->getIdentifier());
-        $token->claims = $claims;
-        $token->save();
+        if (!$claims) {
+            return;
+        }
+
+        $model = $this->tokenRepository->find($token->getIdentifier());
+        $rows = array_map(fn (ClaimEntity $claim) => $claim->jsonSerialize(), ClaimEntity::fromJsonArray($claims));
+
+        // Passport's stock model has no claims cast. Respect an application's
+        // existing cast or mutator and never encode JSON twice.
+        if (!$model->hasCast('claims')
+            && !$model->hasSetMutator('claims')
+            && !$model->hasAttributeSetMutator('claims')) {
+            $model->mergeCasts(['claims' => 'array']);
+        }
+        $model->claims = $rows;
+        $model->saveOrFail();
     }
 
     public function getAccessToken($id)
     {
         $token = $this->tokenRepository->find($id);
+        if (!$token) {
+            return null;
+        }
 
-        $claims = ClaimEntity::fromJsonArray($token->claims ?? []);
-
-        return new AccessToken(
+        $claims = ClaimEntity::fromJsonArray($token->claims ?? [], app(ClaimRepositoryInterface::class));
+        $entity = new AccessToken(
             $token->user_id,
-            collect($token->scopes)->map(function ($scope) {
-                return new Scope($scope);
-            })->toArray(),
-            new Client('not used', 'not used', 'not used', false),
+            collect($token->scopes)->map(fn ($scope) => new Scope($scope))->all(),
+            new Client($token->client_id, '', '', false),
             $claims
         );
+        $entity->setIdentifier($token->getKey());
+
+        return $entity;
     }
 }

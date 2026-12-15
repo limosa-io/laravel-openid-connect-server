@@ -4,7 +4,9 @@ namespace Idaas\Passport;
 
 use DateInterval;
 use Idaas\OpenID\Grant\AuthCodeGrant;
+use Idaas\OpenID\Grant\ClaimTransferPolicyInterface;
 use Idaas\OpenID\Grant\ImplicitGrant;
+use Idaas\OpenID\Grant\RefreshTokenGrant;
 use Idaas\OpenID\Repositories\ClaimRepositoryInterface;
 use Idaas\OpenID\Repositories\UserRepositoryInterface;
 use Idaas\OpenID\ResponseTypes\BearerTokenResponse;
@@ -50,19 +52,17 @@ class PassportServiceProvider extends LaravelPassportServiceProvider
         $this->publishes([__DIR__.'/../config/openid.php' => config_path('openid.php')], 'openid-config');
         Passport::useClientModel($this->getClientModel());
         Passport::usePersonalAccessClientModel($this->getPersonalAccessClientModel());
-        // Passport::useTokenModel()
+        $this->publishes([
+            __DIR__.'/../database/optional' => database_path('migrations'),
+        ], 'openid-claims-migrations');
 
         parent::boot();
 
         $this->app->bindIf(ClaimRepositoryInterface::class, ClaimRepository::class);
         $this->app->bindIf(UserRepositoryInterface::class, UserRepository::class);
-        
-        $this->app->singleton(AccessTokenRepositoryInterface::class, function ($app) {
-            return $this->app->make(AccessTokenRepository::class);
-        });
-        $this->app->singleton(BridgeAccessTokenRepository::class, function ($app) {
-            return $app->make(AccessTokenRepositoryInterface::class);
-        });
+
+        $this->app->scopedIf(AccessTokenRepositoryInterface::class, AccessTokenRepository::class);
+        $this->app->bindIf(BridgeAccessTokenRepository::class, AccessTokenRepositoryInterface::class);
 
         $this->publishes(
             [
@@ -96,7 +96,7 @@ class PassportServiceProvider extends LaravelPassportServiceProvider
     {
         $this->app->scoped(ResourceServer::class, function () {
             return new ResourceServer(
-                $this->app->make(Bridge\AccessTokenRepository::class),
+                $this->app->make(AccessTokenRepositoryInterface::class),
                 $this->makeCryptKey('public')
             );
         });
@@ -106,7 +106,7 @@ class PassportServiceProvider extends LaravelPassportServiceProvider
     {
         $server = new AuthorizationServer(
             $this->app->make(Bridge\ClientRepository::class),
-            $this->app->make(Bridge\AccessTokenRepository::class),
+            $this->app->make(AccessTokenRepositoryInterface::class),
             $this->app->make(ScopeRepository::class),
             $this->makeCryptKey('private'),
             app('encrypter')->getKey(),
@@ -123,9 +123,8 @@ class PassportServiceProvider extends LaravelPassportServiceProvider
         );
         $authCodeGrant->setIssuer(url('/'));
 
-        $server->enableGrantType(
-            $authCodeGrant
-        );
+        $authCodeGrant->setRefreshTokenTTL(Passport::refreshTokensExpireIn());
+        $server->enableGrantType($authCodeGrant, Passport::tokensExpireIn());
 
         $server->enableGrantType(
             new ImplicitGrant(
@@ -154,9 +153,21 @@ class PassportServiceProvider extends LaravelPassportServiceProvider
         });
     }
 
-    protected function buildAuthCodeGrant()
+    protected function makeRefreshTokenGrant()
     {
-        $grant = parent::buildAuthCodeGrant();
+        if (!config('openid.preserve_claims_on_refresh', true)) {
+            return parent::makeRefreshTokenGrant();
+        }
+
+        $grant = new RefreshTokenGrant(
+            $this->app->make(RefreshTokenRepository::class),
+            $this->app->make(ClaimRepositoryInterface::class),
+            $this->app->bound(ClaimTransferPolicyInterface::class)
+                ? $this->app->make(ClaimTransferPolicyInterface::class)
+                : null
+        );
+        $grant->setRefreshTokenTTL(Passport::refreshTokensExpireIn());
+
         return $grant;
     }
 
