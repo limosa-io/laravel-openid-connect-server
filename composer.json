@@ -33,7 +33,7 @@
     },
     "require": {
         "laravel/legacy-factories": "^1.3",
-        "nl.idaas/openid-server": "^0.4.2",
+        "nl.idaas/openid-server": "^0.4.4",
         "illuminate/http": "^10.0|^11.0|^12.0",
         "illuminate/contracts": "^10.0|^11.0|^12.0",
         "illuminate/support": "^10.0|^11.0|^12.0",

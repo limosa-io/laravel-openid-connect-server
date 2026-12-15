@@ -2,6 +2,7 @@
 
 return [
     'introspection' => true,
+    'preserve_claims_on_refresh' => true,
     'revocation' => true,
     'middleware' => ['throttle:60,1'],
     'auth_methods' => ['client_secret_basic', 'client_secret_post'],
