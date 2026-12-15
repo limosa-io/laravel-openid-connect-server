@@ -14,11 +14,21 @@ php artisan vendor:publish --tag=openid-config
 
 The configuration file is optional. New installations need Passport signing keys, UUID client IDs, Passport migrations and the package's OIDC migrations. Follow the Passport installation instructions for your installed major version. Keep keys outside source control. For an existing installation, keep the current keys and application encryption key.
 
+For a **fresh Passport 12 application**, publish the OIDC tables first. Run the following commands with a configured database. Let Passport run its migrations and decline the sample clients if you do not need them.
+
+```sh
+php artisan vendor:publish --tag=openid-migrations
+php artisan passport:install --uuids
+php artisan migrate
+```
+
+Passport 11 loads the OIDC migrations automatically by default. Skip these installation steps on an existing system.
+
 ### Requested claims and refresh tokens
 
 The default provider now preserves explicit UserInfo claims and their `essential` flags when a client refreshes a token. The client's `grant_types` must include `refresh_token`. Existing clients keep their permissions. Check your Passport access and refresh token lifetimes before upgrading. They now apply to the initial OpenID code exchange as well as refreshes.
 
-If you accept the OIDC `claims` parameter and use default storage, publish and run the optional migration **after Passport's migrations** and before accepting requests.
+If you accept the OIDC `claims` parameter and use default storage, publish and run the optional migration **after Passport has created its tables** and before accepting requests.
 
 ```sh
 php artisan vendor:publish --tag=openid-claims-migrations

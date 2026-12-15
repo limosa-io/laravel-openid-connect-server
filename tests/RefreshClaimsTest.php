@@ -42,8 +42,8 @@ class RefreshClaimsTest extends PackageTestCase
         parent::setUp();
         $this->accessTtl = Passport::tokensExpireIn();
         $this->refreshTtl = Passport::refreshTokensExpireIn();
-        Passport::tokensExpireIn(new DateInterval('PT17M'));
-        Passport::refreshTokensExpireIn(new DateInterval('P3D'));
+        Passport::tokensExpireIn(now()->addMinutes(17));
+        Passport::refreshTokensExpireIn(now()->addDays(3));
         Passport::tokensCan(['openid' => 'OpenID', 'email' => 'Email']);
 
         $client = app(ClientRepository::class)->create(1, 'Client', self::REDIRECT);
@@ -54,8 +54,8 @@ class RefreshClaimsTest extends PackageTestCase
 
     protected function tearDown(): void
     {
-        Passport::tokensExpireIn($this->accessTtl);
-        Passport::refreshTokensExpireIn($this->refreshTtl);
+        Passport::tokensExpireIn(now()->add($this->accessTtl));
+        Passport::refreshTokensExpireIn(now()->add($this->refreshTtl));
         Passport::useTokenModel(Token::class);
         parent::tearDown();
     }
@@ -64,7 +64,7 @@ class RefreshClaimsTest extends PackageTestCase
     {
         $paths = ServiceProvider::pathsToPublish(null, 'openid-claims-migrations');
         self::assertCount(1, $paths);
-        return require glob(array_key_first($paths).'/*.php')[0];
+        return require array_key_first($paths);
     }
 
     private function authorize(array $claims = self::CLAIMS): array

@@ -52,11 +52,27 @@ class PassportServiceProvider extends LaravelPassportServiceProvider
         $this->publishes([__DIR__.'/../config/openid.php' => config_path('openid.php')], 'openid-config');
         Passport::useClientModel($this->getClientModel());
         Passport::usePersonalAccessClientModel($this->getPersonalAccessClientModel());
-        $this->publishes([
-            __DIR__.'/../database/optional' => database_path('migrations'),
-        ], 'openid-claims-migrations');
-
         parent::boot();
+
+        // Passport 12 no longer calls registerMigrations(). Fresh installs
+        // publish the OIDC tables independently of the optional claims column.
+        if (!method_exists(LaravelPassportServiceProvider::class, 'registerMigrations')) {
+            $this->publishes([
+                __DIR__.'/../database/migrations' => database_path('migrations'),
+            ], 'openid-migrations');
+        }
+        if ($this->app->runningInConsole()) {
+            // Passport can redate its migrations at publish time. Keep a stable
+            // filename that sorts after table creation even on migrate:fresh.
+            $stamp = '2026_12_15_000001';
+            foreach (glob(database_path('migrations/*_create_oauth_access_tokens_table.php')) as $file) {
+                $stamp = max($stamp, substr(basename($file), 0, 17));
+            }
+            $this->publishes([
+                __DIR__.'/../database/optional/extend_passport_access_tokens_with_claims.php'
+                    => database_path("migrations/{$stamp}_extend_passport_access_tokens_with_claims.php"),
+            ], 'openid-claims-migrations');
+        }
 
         $this->app->bindIf(ClaimRepositoryInterface::class, ClaimRepository::class);
         $this->app->bindIf(UserRepositoryInterface::class, UserRepository::class);

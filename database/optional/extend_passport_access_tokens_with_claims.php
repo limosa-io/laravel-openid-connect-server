@@ -11,6 +11,10 @@ return new class extends Migration {
         $schema = $token->getConnection()->getSchemaBuilder();
         $table = $token->getTable();
 
+        if (!$schema->hasTable($table)) {
+            throw new RuntimeException("Run the Passport migrations for {$table} before adding OpenID claims.");
+        }
+
         if (!$schema->hasColumn($table, 'claims')) {
             $schema->table($table, function (Blueprint $table) {
                 $table->json('claims')->nullable();
